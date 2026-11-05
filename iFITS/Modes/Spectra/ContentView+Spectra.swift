@@ -163,7 +163,7 @@ extension ContentView {
         if series.contains(where: { $0.values != nil }) {
             placeholder = nil
         } else if sources == [.active], inspectedPixel == nil {
-            placeholder = "Hover over or double-tap a pixel to see its spectrum."
+            placeholder = "Hover over or touch and hold a pixel to see its spectrum."
         } else {
             placeholder = spectrum.isComputing ? "Reading every channel…" : nil
         }

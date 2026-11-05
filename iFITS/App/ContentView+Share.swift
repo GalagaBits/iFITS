@@ -191,6 +191,10 @@ struct SettingsSheet: View {
                     Link(destination: URL(string: "https://github.com/GalagaBits/iFITS/blob/main/LICENSE")!) {
                         Label("License", systemImage: "licenseplate")
                     }
+
+                    Link(destination: URL(string: "https://github.com/GalagaBits/iFITS/blob/main/THIRD_PARTY_NOTICES.md")!) {
+                        Label("Third-Party Notices", systemImage: "doc.text")
+                    }
                 } header: {
                     Text("About")
                 } footer: {

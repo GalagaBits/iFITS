@@ -223,7 +223,7 @@ extension ContentView {
 
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { showHeader() } label: {
-                Text("H").font(.title3.weight(.semibold))
+                Image(systemName: "list.bullet.rectangle")
             }
             .disabled(headerCards.isEmpty)
             .accessibilityLabel("FITS Header")

@@ -21,6 +21,8 @@ struct ZoomPanGestureView: UIViewRepresentable {
     var onHover: ((CGPoint, InspectSource) -> Void)? = nil
     /// Double tap with a finger (or Pencil).
     var onDoubleTap: ((CGPoint) -> Void)? = nil
+    /// Touch and hold with a finger (or Pencil).
+    var onLongPress: ((CGPoint) -> Void)? = nil
     /// Any tap, or the start of a drag / pinch, on the image.
     var onInteraction: (() -> Void)? = nil
     /// A single tap, with its location.
@@ -46,6 +48,7 @@ struct ZoomPanGestureView: UIViewRepresentable {
         context.coordinator.onTransform = onTransform
         context.coordinator.onHover = onHover
         context.coordinator.onDoubleTap = onDoubleTap
+        context.coordinator.onLongPress = onLongPress
         context.coordinator.onInteraction = onInteraction
         context.coordinator.onTap = onTap
         context.coordinator.regionDragBegan = regionDragBegan
@@ -61,6 +64,7 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
     var onTransform: (CGSize, CGFloat, CGPoint) -> Void = { _, _, _ in }
     var onHover: ((CGPoint, InspectSource) -> Void)?
     var onDoubleTap: ((CGPoint) -> Void)?
+    var onLongPress: ((CGPoint) -> Void)?
     var onInteraction: (() -> Void)?
     var onTap: ((CGPoint) -> Void)?
     var regionDragBegan: ((CGPoint) -> Bool)?
@@ -74,6 +78,7 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
             drag?.isEnabled = dragEnabled
             tap?.isEnabled = dragEnabled
             doubleTap?.isEnabled = dragEnabled
+            oneFingerZoom?.isEnabled = dragEnabled
         }
     }
 
@@ -90,6 +95,10 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
     private var installed: [UIGestureRecognizer] = []
     private weak var drag: UIPanGestureRecognizer?
     private weak var tap: UITapGestureRecognizer?
+    private weak var oneFingerZoom: UILongPressGestureRecognizer?
+    private weak var longPress: UILongPressGestureRecognizer?
+    private var oneFingerZoomAnchor: CGPoint = .zero
+    private var oneFingerZoomLastY: CGFloat = 0
     private var pointerShapes: UIPointerInteraction?
     /// The current one-finger / click drag is editing a region (not panning).
     private var regionDragging = false
@@ -127,6 +136,14 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
         // Pinch with fingers or on the trackpad
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
 
+        // Double tap and hold, then slide up / down: zoom with one finger (like Maps).
+        // It starts the moment the finger comes down for the second time.
+        let oneFingerZoom = UILongPressGestureRecognizer(target: self, action: #selector(handleOneFingerZoom(_:)))
+        oneFingerZoom.numberOfTapsRequired = 1
+        oneFingerZoom.minimumPressDuration = 0
+        oneFingerZoom.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        oneFingerZoom.isEnabled = dragEnabled
+
         // Single tap (doesn't wait for a double tap): selects regions, ends text editing.
         // Never the Pencil on the drawing canvas, where the Pencil draws.
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -136,8 +153,13 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
         }
         tap.isEnabled = dragEnabled
 
-        var recognizers: [UIGestureRecognizer] = [drag, scroll, pinch, tap]
+        var recognizers: [UIGestureRecognizer] = [drag, scroll, pinch, oneFingerZoom, tap]
         if inspection {
+            // Touch and hold: inspect a pixel. Lifting the finger afterwards isn't also a tap.
+            let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+            tap.require(toFail: longPress)
+            recognizers.append(longPress)
+            self.longPress = longPress
             // Pointer and Apple Pencil hover (iPadOS reports both through this recognizer).
             recognizers.append(UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:))))
             // The pointer changes shape over regions (see RegionPointer).
@@ -163,6 +185,7 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
         installed = recognizers
         self.drag = drag
         self.tap = tap
+        self.oneFingerZoom = oneFingerZoom
     }
 
     func uninstall() {
@@ -212,6 +235,31 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
     @objc func handleDoubleTap(_ g: UITapGestureRecognizer) {
         guard let view = g.view, g.state == .ended else { return }
         onDoubleTap?(g.location(in: view))
+    }
+
+    @objc func handleLongPress(_ g: UILongPressGestureRecognizer) {
+        guard let view = g.view, g.state == .began else { return }
+        onLongPress?(g.location(in: view))
+    }
+
+    /// Like a pinch, but the finger's up / down movement sets the zoom, around the point
+    /// where the double tap was. Up zooms in, down zooms out.
+    @objc func handleOneFingerZoom(_ g: UILongPressGestureRecognizer) {
+        guard let view = g.view else { return }
+        let location = g.location(in: view)
+        switch g.state {
+        case .began:
+            onInteraction?()
+            oneFingerZoomAnchor = location
+            oneFingerZoomLastY = location.y
+        case .changed:
+            let dy = location.y - oneFingerZoomLastY
+            oneFingerZoomLastY = location.y
+            let factor = exp(-dy / 200)   // bigger number = slower zoom
+            onTransform(.zero, factor, anchor(oneFingerZoomAnchor, in: view))
+        default:
+            break
+        }
     }
 
     @objc func handleDrag(_ g: UIPanGestureRecognizer) {
@@ -313,6 +361,12 @@ final class ZoomPanController: NSObject, UIGestureRecognizerDelegate, UIPointerI
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        true
+        // While the one-finger zoom is on, that finger doesn't also pan or inspect.
+        let pair = [gestureRecognizer, other]
+        if pair.contains(where: { $0 === oneFingerZoom }),
+           pair.contains(where: { $0 === drag || $0 === longPress }) {
+            return false
+        }
+        return true
     }
 }

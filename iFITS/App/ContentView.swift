@@ -67,12 +67,12 @@ struct ContentView: View {
     @FocusState var imageFocused: Bool
 
     // Pixel inspector (V / R / S modes): the pixel last hovered (trackpad / Pencil)
-    // or double-tapped. Stays put when you switch input devices.
+    // or touched and held. Stays put when you switch input devices.
     @State var inspectedPixel: InspectedPixel? = nil
     /// Pixel Info shows the full table (true) or just the pixel and its value.
     @State var pixelInfoExpanded = true
 
-    /// Double-tap only inspects once individual pixels are at least this big on screen (points).
+    /// Touch and hold only inspects once individual pixels are at least this big on screen (points).
     let minPixelSizeForTapInspect: CGFloat = 8
 
     // Annotations (A mode). Kept for the whole session, so they survive mode switches.
@@ -233,15 +233,13 @@ struct ContentView: View {
     @AppStorage("autosaveEnabled") var autosaveEnabled = true
     /// The V A R S buttons on the left (Settings, iPad and iPhone Duo). When they're off, the modes are
     /// in the toolbar's » or ••• menu.
-    @AppStorage("showModeButtons") var showModeButtons = false
-    
+    @AppStorage("showModeButtons") var showModeButtons = UIDevice.current.userInterfaceIdiom == .pad
+
+    /// The V A R S buttons are on screen: not in a small window, not turned off in Settings, and not
+    /// in book pose (iPhone Duo held like a book), where the modes are in the toolbar's » menu.
     var modeButtonsShown: Bool {
         !windowLayout.isCompact && showModeButtons && bookFold == nil
     }
-    
-    
-    
-    
     /// `edits.editCount` when the file was last saved (or opened).
     @State var savedEditCount = 0
     @State var isSaving = false
@@ -619,9 +617,9 @@ struct ContentView: View {
                 onHover: { point, source in
                     inspect(atScreen: point, in: size, source: source)
                 },
-                onDoubleTap: { point in
-                    // On a region: go to R mode with it selected.
-                    if handleImageDoubleTap(atScreen: point) { return }
+                // On a region: go to R mode with it selected.
+                onDoubleTap: { point in handleImageDoubleTap(atScreen: point) },
+                onLongPress: { point in
                     // Touch: only once individual pixels are visible.
                     guard pointsPerImagePixel(in: size) >= minPixelSizeForTapInspect else { return }
                     inspect(atScreen: point, in: size, source: .touch)
@@ -905,7 +903,7 @@ struct ContentView: View {
     /// V A R S buttons, the dock starts to the right of them and the colorbar instead.
     var dockLeadingInset: CGFloat {
         if windowLayout.isCompact { return 12 }
-        // No V A R S buttons (turned off in Settings): nothing on the left to make room for.
+        // No V A R S buttons (turned off in Settings, or book pose): nothing on the left to make room for.
         if !modeButtonsShown { return 24 }
         guard modeButtonsBottom > 0, windowFrame.height > 0, panelHeight > 0 else { return 24 }
         let buttonsBottom = modeButtonsBottom - windowFrame.minY
@@ -1013,11 +1011,13 @@ struct ContentView: View {
         }
     }
 
+    /// How far the small animator sits from the bottom: just above the bottom dock, or at the bottom
+    /// when the dock isn't under it (no dock, or book pose, where the dock is on the left page).
     var miniAnimatorBottomInset: CGFloat {
         guard dockVisible, bookFold == nil else { return 16 }
         return panelHeight + 20
     }
-    
+
     /// Bottom left, under the V A R S buttons: the vertical colorbar (whenever an image is open).
     /// It sits at the bottom, or just above the dock when the dock reaches across to the left, and
     /// gets shorter (or folds into its pill) when there isn't much room.
@@ -1059,7 +1059,7 @@ struct ContentView: View {
             bottom = min(bottom, dockFrame.minY - 16)
         }
         // Small window (no V A R S buttons): from just under the one-line Pixel Info.
-        // Small window, or the V A R S buttons turned off: from near the top.
+        // Small window, or no V A R S buttons (turned off, or book pose): from near the top.
         let top = !modeButtonsShown
             ? frame.minY + 52
             : (modeButtonsBottom > 0 ? modeButtonsBottom : frame.minY + 445) + 24
