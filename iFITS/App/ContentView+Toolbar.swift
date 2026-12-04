@@ -20,6 +20,12 @@ extension ContentView {
                 verticalToolbarItems
             }
         } else {
+            // The FITS catalog: browse public FITS files, download them, open them here.
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showCatalog = true } label: { Image(systemName: "books.vertical") }
+                    .accessibilityLabel("Catalog")
+            }
+
             ToolbarItem(placement: .topBarLeading) {
                 if windowLayout.foldsToolbar {
                     // A folder icon leaves more room for the file name.
@@ -60,6 +66,14 @@ extension ContentView {
             }
         }
         .visibilityPriority(.high)
+
+        // The FITS catalog. Moves into the ••• menu first when the column runs out of room.
+        ToolbarItem(placement: .topBarLeading) {
+            Button { showCatalog = true } label: {
+                Label("Catalog", systemImage: "books.vertical")
+            }
+        }
+        .visibilityPriority(.low)
 
         // Group 4: » with the modes and the commands that don't have their own button here.
         ToolbarItem(placement: .topBarTrailing) {
