@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// Connects a main window to its Spectra window. The main window keeps `display` up to date; the
 /// Spectra window shows it and sends changes back (the menus change the shared SpectrumModel, the
@@ -69,17 +70,25 @@ struct SpectraWindowView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { close() } label: {
-                        Image(systemName: "xmark")
+                if showsCloseButton {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { close() } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Close")
                     }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityLabel("Close")
                 }
             }
         }
         .onAppear { link?.windowAppeared() }
         .onDisappear { link?.windowDisappeared() }
+    }
+
+    /// ✕ shows in a sheet and in an iPad window. Not in an iPhone Duo window: dismissWindow() doesn't
+    /// close windows there, so you close it like any Split View window (drag the divider to the edge).
+    private var showsCloseButton: Bool {
+        onClose != nil || UIDevice.current.userInterfaceIdiom == .pad
     }
 
     private func close() {
@@ -91,8 +100,9 @@ struct SpectraWindowView: View {
     }
 }
 
-/// A big spectrum filling the window from the top, with the legend, readout, menus and Zoom Out
-/// underneath.
+/// A big spectrum filling the window from the top, with the legend, readout and menus
+/// underneath. Zoom Out and Export and Send are in the toolbar and Region and Statistic
+/// share one row, so the spectrum gets the extra height.
 private struct SpectraWindowContent: View {
     let link: SpectraWindowLink
     @Bindable var model: SpectrumModel
@@ -125,14 +135,18 @@ private struct SpectraWindowContent: View {
                         .frame(width: 120)
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { controls }
-                VStack(alignment: .leading, spacing: 8) { controls }
+            // Like the Spectra dock's row: Region and Statistic side by side, no labels.
+            HStack(spacing: 8) {
+                SpectrumSourceMenu(model: model, regions: link.regions, selected: display.sources,
+                                   currentName: display.sourceName, labelMinWidth: 120)
+                SpectrumStatisticMenu(model: model, isSinglePixel: display.isSinglePixel,
+                                      labelMinWidth: 96)
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 16)
+        .toolbar { toolbarItems }
         .sheet(item: $exportRequest) { request in
             ExportSheet(request: request, onClose: { exportRequest = nil })
                 .presentationSizing(.form)
@@ -149,35 +163,28 @@ private struct SpectraWindowContent: View {
         }
     }
 
-    @ViewBuilder
-    private var controls: some View {
-        HStack(spacing: 8) {
-            Text("Region")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            SpectrumSourceMenu(model: model, regions: link.regions, selected: display.sources,
-                               currentName: display.sourceName)
+    /// Zoom Out and Export and Send, each in its own glass button at the trailing end of the
+    /// toolbar (top right on iPad and iPhone, in the vertical bar on iPhone Duo).
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                model.zoom = nil
+            } label: {
+                Label("Zoom Out", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+            .disabled(model.zoom == nil)
         }
-        HStack(spacing: 8) {
-            Text("Statistic")
-                .font(.subheadline)
-                .foregroundStyle(display.isSinglePixel ? .tertiary : .secondary)
-            SpectrumStatisticMenu(model: model, isSinglePixel: display.isSinglePixel)
+
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                export()
+            } label: {
+                Label("Export and Send", systemImage: "square.and.arrow.up")
+            }
+            .disabled(display.lines.isEmpty)
         }
-        Spacer(minLength: 0)
-        Button {
-            model.zoom = nil
-        } label: {
-            Label("Zoom Out", systemImage: "arrow.up.left.and.arrow.down.right")
-                .font(.subheadline)
-        }
-        .disabled(model.zoom == nil)
-        Button {
-            export()
-        } label: {
-            Label("Export and Send", systemImage: "square.and.arrow.up")
-                .font(.subheadline)
-        }
-        .disabled(display.lines.isEmpty)
     }
 }
