@@ -67,12 +67,12 @@ struct ContentView: View {
     @FocusState var imageFocused: Bool
 
     // Pixel inspector (V / R / S modes): the pixel last hovered (trackpad / Pencil)
-    // or double-tapped. Stays put when you switch input devices.
+    // or touched and held. Stays put when you switch input devices.
     @State var inspectedPixel: InspectedPixel? = nil
     /// Pixel Info shows the full table (true) or just the pixel and its value.
     @State var pixelInfoExpanded = true
 
-    /// Double-tap only inspects once individual pixels are at least this big on screen (points).
+    /// Touch and hold only inspects once individual pixels are at least this big on screen (points).
     let minPixelSizeForTapInspect: CGFloat = 8
 
     // Annotations (A mode). Kept for the whole session, so they survive mode switches.
@@ -84,13 +84,6 @@ struct ContentView: View {
     /// The drag that's drawing or editing a region right now, if any.
     @State var regionDrag: RegionDrag? = nil
     @State var regionPanelExpanded = true
-
-    // FITS catalog (Catalog/). The catalog button in the toolbar opens it over the viewer.
-    /// The catalog's data. Kept here, so it's only downloaded again when you reopen the catalog.
-    @State var catalog = CatalogStore()
-    @State var showCatalog = false
-    /// A downloaded catalog file to open once the catalog has closed.
-    @State var catalogFileToOpen: URL? = nil
 
     // Statistics (S mode)
     /// The top-right statistics box. Closable; tapping S (even when already in S) shows it again.
@@ -153,6 +146,38 @@ struct ContentView: View {
     /// The Spectra "window" as a sheet, where extra windows aren't available.
     @State var showSpectraSheet = false
 
+    /// The toolbar is a vertical bar (iPhone Duo): its buttons are shown one by one and the system
+    /// moves the ones that don't fit into the » menu (see ContentView+Toolbar.swift).
+    @State var hasVerticalToolbar = false
+
+    /// iPhone Duo partly open: the crease, in window coordinates (nil when flat, closed, or not a Duo).
+    @State var foldFrame: CGRect? = nil
+
+    /// Book pose: a vertical crease (the bottom dock stays to its left).
+    var bookFold: CGRect? {
+        guard let fold = foldFrame, fold.height > fold.width else { return nil }
+        return fold
+    }
+
+    /// The cube mode button's symbol: play, or pause while the cube plays in cube mode.
+    var cubeModeSymbol: String {
+        selectedMode == "C" && animator.isPlaying ? "pause.fill" : "play.fill"
+    }
+
+    /// Laptop pose: a horizontal crease (the colorbar stays above it, the bottom dock below it).
+    var laptopFold: CGRect? {
+        guard let fold = foldFrame, fold.width > fold.height else { return nil }
+        return fold
+    }
+
+    /// Tallest a bottom dock may be (its content scrolls beyond that). In laptop pose it also stays
+    /// below the crease: the room under it, less the dock's bottom padding and a gap.
+    var dockMaxHeight: CGFloat {
+        let normal = windowLayout.dockMaxHeight
+        guard let fold = laptopFold, windowFrame.height > 0 else { return normal }
+        return min(normal, max(120, windowFrame.maxY - fold.maxY - 8 - 16))
+    }
+
     struct PlaybackKey: Equatable {
         let playing: Bool
         let framesPerSecond: Int
@@ -206,6 +231,15 @@ struct ContentView: View {
     @Environment(\.scenePhase) var scenePhase
     /// Annotations and regions are saved into the FITS file as you work (Settings).
     @AppStorage("autosaveEnabled") var autosaveEnabled = true
+    /// The V A R S buttons on the left (Settings, iPad and iPhone Duo). When they're off, the modes are
+    /// in the toolbar's » or ••• menu.
+    @AppStorage("showModeButtons") var showModeButtons = UIDevice.current.userInterfaceIdiom == .pad
+
+    /// The V A R S buttons are on screen: not in a small window, not turned off in Settings, and not
+    /// in book pose (iPhone Duo held like a book), where the modes are in the toolbar's » menu.
+    var modeButtonsShown: Bool {
+        !windowLayout.isCompact && showModeButtons && bookFold == nil
+    }
     /// `edits.editCount` when the file was last saved (or opened).
     @State var savedEditCount = 0
     @State var isSaving = false
@@ -221,6 +255,11 @@ struct ContentView: View {
     /// The "Export and Send" sheet (PNG / JPEG of the image).
     @State var exportRequest: ExportRequest? = nil
     @Environment(\.openWindow) var openWindow
+    
+    /// Size classes: iPhone Duo's inner display is regular in both (see `opensExtraWindows`).
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.verticalSizeClass) var verticalSizeClass
+    
     /// Shared with the menu bar (FITSMenuCommands).
     @EnvironmentObject var commandCenter: FITSCommandCenter
 
@@ -289,6 +328,8 @@ struct ContentView: View {
             // Undo / redo (the window's undo manager, region steps) and autosave.
             withUndoAndAutosave(windowLayers)
                 .toolbar { astroToolBar }
+                // Whether the toolbar is a vertical bar right now (iPhone Duo).
+                .modifier(VerticalToolbarReader(isVertical: $hasVerticalToolbar))
                 // The file name is the title. Tap it to rename the file (like Pages).
                 .navigationTitle(Binding(get: { fileName.isEmpty ? "iFITS" : fileName },
                                          set: { renameLoadedFile(to: $0) }))
@@ -325,24 +366,6 @@ struct ContentView: View {
                 .sheet(item: $headerSheetDocument) { document in
                     HeaderWindowView(document: document, onClose: { headerSheetDocument = nil })
                 }
-                // The FITS catalog, over the whole window (Catalog/CatalogViews.swift). Its back
-                // button closes it; "Open" on a downloaded file closes it and opens that file.
-                .fullScreenCover(isPresented: $showCatalog, onDismiss: {
-                    // Open the file only after the catalog has finished closing, so the
-                    // "Save changes?" question (if any) can appear.
-                    if let url = catalogFileToOpen {
-                        catalogFileToOpen = nil
-                        prepareToOpen(url: url)
-                    }
-                    restoreImageFocus()
-                }) {
-                    CatalogScreen(store: catalog,
-                                  onClose: { showCatalog = false },
-                                  onOpen: { url in
-                                      catalogFileToOpen = url
-                                      showCatalog = false
-                                  })
-                }
                 // SwiftUI's own file picker (FITS files, noise files, or .reg region files), which hands focus
                 // back to the app when it closes.
                 .fileImporter(isPresented: $showPicker, allowedContentTypes: importKind.contentTypes) { result in
@@ -370,10 +393,11 @@ struct ContentView: View {
         // (ContentView+Window.swift).
         withWindowServices(ZStack {
             imageArea
-            modeButtons
-            topRightPanels
-            saveToast
-            bottomDock
+            // The small floating widgets keep their text at most xxxLarge (WidgetTextSize.swift).
+            modeButtons.widgetTextSizeLimit()
+            topRightPanels.widgetTextSizeLimit()
+            saveToast.widgetTextSizeLimit()
+            bottomDock.widgetTextSizeLimit()
             hduPickerHost
             snrExporterHost
             arHost
@@ -381,8 +405,8 @@ struct ContentView: View {
             settingsHost
             exportHost
             shareAnchorLayer
-            colorbarLayer
-            bottomRightLayer
+            colorbarLayer.widgetTextSizeLimit()
+            bottomRightLayer.widgetTextSizeLimit()
             unsavedChangesHost
             dropHighlight
         })
@@ -593,9 +617,9 @@ struct ContentView: View {
                 onHover: { point, source in
                     inspect(atScreen: point, in: size, source: source)
                 },
-                onDoubleTap: { point in
-                    // On a region: go to R mode with it selected.
-                    if handleImageDoubleTap(atScreen: point) { return }
+                // On a region: go to R mode with it selected.
+                onDoubleTap: { point in handleImageDoubleTap(atScreen: point) },
+                onLongPress: { point in
                     // Touch: only once individual pixels are visible.
                     guard pointsPerImagePixel(in: size) >= minPixelSizeForTapInspect else { return }
                     inspect(atScreen: point, in: size, source: .touch)
@@ -666,7 +690,7 @@ struct ContentView: View {
     /// The V A R S buttons on the left (in a small window they're in the toolbar's » menu).
     var modeButtons: some View {
         HStack {
-            if !windowLayout.isCompact {
+            if modeButtonsShown {
                 VStack(spacing: 35) {
                     VStack(spacing: 35) {
                         ForEach(modes, id: \.self) { mode in
@@ -860,17 +884,27 @@ struct ContentView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
             .padding(.leading, dockLeadingInset)
-            .padding(.trailing, windowLayout.isCompact ? 12 : 24)
+            .padding(.trailing, dockTrailingInset)
             .padding(.bottom, 8)
             // Sized before the spacer above it, so a tall dock gets all the room it's allowed.
             .layoutPriority(1)
         }
     }
 
+    /// Right edge of the bottom dock. In book pose (iPhone Duo held like a book) it ends before the
+    /// crease, so the dock sits on the left page.
+    var dockTrailingInset: CGFloat {
+        let base: CGFloat = windowLayout.isCompact ? 12 : 24
+        guard let fold = bookFold, windowFrame.width > 0 else { return base }
+        return max(base, windowFrame.maxX - fold.minX + 16)
+    }
+
     /// Left edge of the bottom dock. When the window is too short for the dock to fit under the
     /// V A R S buttons, the dock starts to the right of them and the colorbar instead.
     var dockLeadingInset: CGFloat {
         if windowLayout.isCompact { return 12 }
+        // No V A R S buttons (turned off in Settings, or book pose): nothing on the left to make room for.
+        if !modeButtonsShown { return 24 }
         guard modeButtonsBottom > 0, windowFrame.height > 0, panelHeight > 0 else { return 24 }
         let buttonsBottom = modeButtonsBottom - windowFrame.minY
         let dockTop = windowFrame.height - 8 - panelHeight
@@ -972,9 +1006,16 @@ struct ContentView: View {
                 }
             }
             .padding(.trailing, 24)
-            .padding(.bottom, dockVisible ? panelHeight + 20 : 16)
+            .padding(.bottom, miniAnimatorBottomInset)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+    }
+
+    /// How far the small animator sits from the bottom: just above the bottom dock, or at the bottom
+    /// when the dock isn't under it (no dock, or book pose, where the dock is on the left page).
+    var miniAnimatorBottomInset: CGFloat {
+        guard dockVisible, bookFold == nil else { return 16 }
+        return panelHeight + 20
     }
 
     /// Bottom left, under the V A R S buttons: the vertical colorbar (whenever an image is open).
@@ -1008,12 +1049,18 @@ struct ContentView: View {
     /// the top of the bottom dock if the dock reaches the colorbar's column.
     func colorbarSpace(in frame: CGRect) -> (bottom: CGFloat, barHeight: CGFloat, pillOnly: Bool, hidden: Bool) {
         var bottom = frame.maxY - 16
+        // Laptop pose (iPhone Duo half open, standing up): just above the crease, so the colorbar
+        // (which grows upwards when expanded) never reaches it.
+        if let fold = laptopFold {
+            bottom = min(bottom, fold.minY - 16)
+        }
         let columnRight = frame.minX + colorbarLeading + VerticalColorbar.width + 12
         if dockVisible, dockFrame.width > 0, dockFrame.minX < columnRight {
             bottom = min(bottom, dockFrame.minY - 16)
         }
         // Small window (no V A R S buttons): from just under the one-line Pixel Info.
-        let top = windowLayout.isCompact
+        // Small window, or no V A R S buttons (turned off, or book pose): from near the top.
+        let top = !modeButtonsShown
             ? frame.minY + 52
             : (modeButtonsBottom > 0 ? modeButtonsBottom : frame.minY + 445) + 24
         let room = bottom - top
