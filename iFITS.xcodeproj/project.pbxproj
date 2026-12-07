@@ -6,7 +6,18 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		1BA83A3730C686750064EA72 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1BFFC0FA3072179D0033C647 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1BFFC1013072179D0033C647;
+			remoteInfo = iFITS;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		1BA83A3330C686750064EA72 /* iFITSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iFITSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1BFFC1023072179D0033C647 /* iFITS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iFITS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -21,6 +32,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		1BA83A3430C686750064EA72 /* iFITSTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iFITSTests;
+			sourceTree = "<group>";
+		};
 		1BFFC1043072179D0033C647 /* iFITS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -32,6 +48,11 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		1BA83A3030C686750064EA72 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 		1BFFC0FF3072179D0033C647 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
@@ -44,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				1BFFC1043072179D0033C647 /* iFITS */,
+				1BA83A3430C686750064EA72 /* iFITSTests */,
 				1BFFC1033072179D0033C647 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -52,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				1BFFC1023072179D0033C647 /* iFITS.app */,
+				1BA83A3330C686750064EA72 /* iFITSTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -59,6 +82,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		1BA83A3230C686750064EA72 /* iFITSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1BA83A3930C686750064EA72 /* Build configuration list for PBXNativeTarget "iFITSTests" */;
+			buildPhases = (
+				1BA83A2F30C686750064EA72 /* Sources */,
+				1BA83A3030C686750064EA72 /* Frameworks */,
+				1BA83A3130C686750064EA72 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1BA83A3830C686750064EA72 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				1BA83A3430C686750064EA72 /* iFITSTests */,
+			);
+			name = iFITSTests;
+			productName = iFITSTests;
+			productReference = 1BA83A3330C686750064EA72 /* iFITSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		1BFFC1013072179D0033C647 /* iFITS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 1BFFC10D307217A00033C647 /* Build configuration list for PBXNativeTarget "iFITS" */;
@@ -84,9 +128,14 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2700;
+				LastSwiftUpdateCheck = 2710;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
+					1BA83A3230C686750064EA72 = {
+						CreatedOnToolsVersion = 27.1;
+						LastSwiftMigration = 2710;
+						TestTargetID = 1BFFC1013072179D0033C647;
+					};
 					1BFFC1013072179D0033C647 = {
 						CreatedOnToolsVersion = 27.0;
 					};
@@ -107,11 +156,17 @@
 			projectRoot = "";
 			targets = (
 				1BFFC1013072179D0033C647 /* iFITS */,
+				1BA83A3230C686750064EA72 /* iFITSTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		1BA83A3130C686750064EA72 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 		1BFFC1003072179D0033C647 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
@@ -120,6 +175,11 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1BA83A2F30C686750064EA72 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 		1BFFC0FE3072179D0033C647 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -127,7 +187,62 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		1BA83A3830C686750064EA72 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1BFFC1013072179D0033C647 /* iFITS */;
+			targetProxy = 1BA83A3730C686750064EA72 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		1BA83A3A30C686750064EA72 /* Debug configuration for PBXNativeTarget "iFITSTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9WF2A23V6P;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = galasity.iFITSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iFITS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/iFITS";
+			};
+			name = Debug;
+		};
+		1BA83A3B30C686750064EA72 /* Release configuration for PBXNativeTarget "iFITSTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9WF2A23V6P;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = galasity.iFITSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/iFITS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/iFITS";
+			};
+			name = Release;
+		};
 		1BFFC10B307217A00033C647 /* Debug configuration for PBXProject "iFITS" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -334,6 +449,14 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1BA83A3930C686750064EA72 /* Build configuration list for PBXNativeTarget "iFITSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1BA83A3A30C686750064EA72 /* Debug configuration for PBXNativeTarget "iFITSTests" */,
+				1BA83A3B30C686750064EA72 /* Release configuration for PBXNativeTarget "iFITSTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
 		1BFFC0FD3072179D0033C647 /* Build configuration list for PBXProject "iFITS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
