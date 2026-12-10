@@ -17,6 +17,8 @@ import Observation    // @Observable: views update when the store's properties c
 nonisolated struct CatalogEntry: Identifiable, Hashable, Sendable {
     let id: Int64                                         // the row's number in the table
     let target, telescope, kind, archive, link: String    // link = the download_link column
+    /// The hand-picked collection it's in ("JWST" or "Hubble"), or nil.
+    var collection: String? = nil
 
     var isCube: Bool { kind == "cube" }
     var kindName: String { isCube ? "3D cube" : "Image" }
@@ -27,6 +29,16 @@ nonisolated struct CatalogEntry: Identifiable, Hashable, Sendable {
     /// The file's name: everything after the last "/" in the link, e.g. "HorseHead.fits".
     /// For MAST links that's the name at the end of "?uri=mast:JWST/product/….fits".
     var fileName: String { (link as NSString).lastPathComponent }
+}
+
+/// A hand-picked collection on the Home tab. The raw value is what the collection column holds.
+nonisolated enum CatalogCollection: String, CaseIterable, Identifiable, Sendable {
+    case jwst = "JWST"
+    case hubble = "Hubble"
+
+    var id: Self { self }
+    var title: String { self == .jwst ? "James Webb" : "Hubble" }
+    var subtitle: String { self == .jwst ? "Infrared images and cubes" : "Visible and infrared images" }
 }
 
 @Observable
@@ -50,6 +62,11 @@ final class CatalogStore {
     /// The entries in Recents, in the order you looked at them.
     var recentEntries: [CatalogEntry] {
         recents.compactMap { link in entries.first { $0.link == link } }
+    }
+
+    /// The hand-picked entries in a collection, in the order they were added.
+    func entries(in collection: CatalogCollection) -> [CatalogEntry] {
+        entries.filter { $0.collection == collection.rawValue }.reversed()
     }
 
     // MARK: The catalog
@@ -131,7 +148,7 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
     }
 
     // rowid is the row number SQLite gives every row (newest = highest).
-    let sql = "SELECT rowid, target, telescope, kind, archive, download_link FROM fitsfiles ORDER BY rowid DESC"
+    let sql = "SELECT rowid, target, telescope, kind, archive, download_link, collection FROM fitsfiles ORDER BY rowid DESC"
     guard sqlite3_open_v2(url.path(percentEncoded: false), &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
           sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
         throw CocoaError(.fileReadCorruptFile)
@@ -144,8 +161,10 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
 
     var entries: [CatalogEntry] = []
     while sqlite3_step(statement) == SQLITE_ROW {      // one loop per row
+        // collection is NULL for files that aren't in a hand-picked collection.
+        let collection = sqlite3_column_type(statement, 6) == SQLITE_NULL ? nil : text(6)
         entries.append(CatalogEntry(id: sqlite3_column_int64(statement, 0), target: text(1), telescope: text(2),
-                                    kind: text(3), archive: text(4), link: text(5)))
+                                    kind: text(3), archive: text(4), link: text(5), collection: collection))
     }
     return entries
 }

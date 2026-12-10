@@ -5,10 +5,11 @@
 //  The catalog's screens:
 //  - CatalogScreen: the tabs (Home, Images, Cubes, Search). On iPad the tab bar floats at the
 //    top; on iPhone it sits at the bottom.
-//  - CatalogHome: Recents in a sideways row, then every file.
+//  - CatalogHome: the JWST and Hubble collections, Recents in a sideways row, then every file.
+//  - CollectionSheet: a collection's hand-picked files, in a sheet.
 //  - CatalogList / CatalogSearch: the Images, Cubes and Search tabs.
 //  - CatalogDetail: one file, with Get / Open, Save to a Folder…, share, and its details.
-//  - CatalogCard / CatalogRow / CatalogThumbnail: the small pieces they share.
+//  - CatalogCard / CollectionCard / CatalogRow / CatalogThumbnail: the small pieces they share.
 //
 
 import SwiftUI
@@ -23,7 +24,7 @@ struct CatalogScreen: View {
     var body: some View {
         TabView {
             Tab("Home", systemImage: "house") {
-                tabStack { CatalogHome(store: store) }
+                tabStack { CatalogHome(store: store, onOpen: onOpen) }
             }
             Tab("Images", systemImage: "photo") {
                 tabStack { CatalogList(entries: store.entries.filter { !$0.isCube }).navigationTitle("Images") }
@@ -63,16 +64,37 @@ struct CatalogScreen: View {
 
 // MARK: - Home tab
 
-/// Recents (or, before you've looked at anything, the newest files) in a sideways row,
-/// then a list of every file.
+/// The JWST and Hubble collections, Recents (or, before you've looked at anything, the newest
+/// files) in a sideways row, then a list of every file.
 struct CatalogHome: View {
     let store: CatalogStore
+    let onOpen: (URL) -> Void
+
+    /// The collection whose sheet is open (nil when none is).
+    @State private var openCollection: CatalogCollection?
 
     var body: some View {
         let recents = store.recentEntries
         let row = recents.isEmpty ? Array(store.entries.prefix(10)) : recents
 
         List {
+            if !store.entries.isEmpty {
+                Section("Collections") {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 14) {
+                            ForEach(CatalogCollection.allCases) { collection in
+                                Button { openCollection = collection } label: {
+                                    CollectionCard(collection: collection,
+                                                   count: store.entries(in: collection).count)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
             if !row.isEmpty {
                 Section(recents.isEmpty ? "New in the Catalog" : "Recents") {
                     ScrollView(.horizontal) {
@@ -99,6 +121,44 @@ struct CatalogHome: View {
             }
         }
         .navigationTitle("FITS Catalog")
+        .sheet(item: $openCollection) { collection in
+            CollectionSheet(collection: collection, store: store, onOpen: onOpen)
+        }
+    }
+}
+
+/// A collection's hand-picked files in a sheet. Tapping one opens its detail page inside the
+/// sheet; Open closes the sheet and the catalog, then opens the file in the viewer.
+struct CollectionSheet: View {
+    let collection: CatalogCollection
+    let store: CatalogStore
+    let onOpen: (URL) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            CatalogList(entries: store.entries(in: collection))
+                .navigationTitle(collection.title)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark") { dismiss() }
+                    }
+                }
+                .navigationDestination(for: CatalogEntry.self) { entry in
+                    CatalogDetail(entry: entry, store: store) { url in
+                        dismiss()
+                        onOpen(url)
+                    }
+                }
+        }
+        // The catalog's alert can't show over this sheet, so download problems show here.
+        .alert("Catalog", isPresented: Binding(get: { store.errorMessage != nil },
+                                               set: { _ in store.errorMessage = nil })) {
+            Button("OK") { }
+        } message: {
+            Text(store.errorMessage ?? "")
+        }
     }
 }
 
@@ -127,7 +187,7 @@ struct CatalogSearch: View {
 
     var body: some View {
         CatalogList(entries: text.isEmpty ? store.entries : store.entries.filter {
-            "\($0.target) \($0.telescope) \($0.archive)".localizedCaseInsensitiveContains(text)
+            "\($0.target) \($0.telescope) \($0.archive) \($0.collection ?? "")".localizedCaseInsensitiveContains(text)
         })
         .searchable(text: $text, prompt: "Objects, telescopes, archives")
         .navigationTitle("Search")
@@ -239,6 +299,36 @@ struct CatalogCard: View {
         }
         .padding(10)
         .background(.background.secondary, in: .rect(cornerRadius: 22))
+    }
+}
+
+/// A card for a collection on the Home tab: a telescope tile, its name and how many files it has.
+struct CollectionCard: View {
+    let collection: CatalogCollection
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(LinearGradient(colors: [collection == .jwst ? .orange : .blue, .black],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    Image(systemName: collection == .jwst ? "hexagon.fill" : "scope")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                .frame(width: 88, height: 88)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(collection.title).font(.headline)
+                Text(collection.subtitle).foregroundStyle(.secondary).lineLimit(2)
+                Text("\(count) files").foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .frame(width: 150, alignment: .leading)
+        }
+        .padding(10)
+        .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
     }
 }
 
