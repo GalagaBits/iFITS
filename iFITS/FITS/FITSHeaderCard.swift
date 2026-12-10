@@ -8,7 +8,7 @@
 import Foundation
 
 /// One 80-character header card, in file order.
-struct FITSHeaderCard: Codable, Hashable, Identifiable {
+nonisolated struct FITSHeaderCard: Codable, Hashable, Identifiable {
     var id: Int                 // position in the header (0-based)
     var keyword: String
     var value: String           // string values without their quotes

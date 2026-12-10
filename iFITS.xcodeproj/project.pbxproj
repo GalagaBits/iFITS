@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		1BA0A5F10000000000000003 /* Yams in Frameworks */ = {isa = PBXBuildFile; productRef = 1BA0A5F10000000000000002 /* Yams */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		1BA83A3730C686750064EA72 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -56,6 +60,7 @@
 		1BFFC0FF3072179D0033C647 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				1BA0A5F10000000000000003 /* Yams in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -117,6 +122,9 @@
 				1BFFC1043072179D0033C647 /* iFITS */,
 			);
 			name = iFITS;
+			packageProductDependencies = (
+				1BA0A5F10000000000000002 /* Yams */,
+			);
 			productName = iFITS;
 			productReference = 1BFFC1023072179D0033C647 /* iFITS.app */;
 			productType = "com.apple.product-type.application";
@@ -150,6 +158,9 @@
 			);
 			mainGroup = 1BFFC0F93072179D0033C647;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1BA0A5F10000000000000001 /* XCRemoteSwiftPackageReference "Yams" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1BFFC1033072179D0033C647 /* Products */;
 			projectDirPath = "";
@@ -474,6 +485,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1BA0A5F10000000000000001 /* XCRemoteSwiftPackageReference "Yams" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/jpsim/Yams.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 6.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1BA0A5F10000000000000002 /* Yams */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1BA0A5F10000000000000001 /* XCRemoteSwiftPackageReference "Yams" */;
+			productName = Yams;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 1BFFC0FA3072179D0033C647 /* Project object */;
 	validationLevel = 1;

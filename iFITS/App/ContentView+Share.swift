@@ -46,8 +46,31 @@ extension ContentView {
         guard fitsImage != nil else { return }
         let base = (fileName as NSString).deletingPathExtension
         let channel = cubeSource == nil ? "" : " ch\(animator.index(onAxis: 0))"
-        exportRequest = ExportRequest(title: "Export Your Image", baseName: base + channel) {
+        exportRequest = ExportRequest(title: "Export Your Image", baseName: base + channel,
+                                      file: loadedFileURL.map { convertedFileExport(of: $0, baseName: base) }) {
             renderExportImage()
+        }
+    }
+
+    /// The open file as the other format: an ASDF file as FITS, a FITS file as ASDF (as saved on
+    /// disk, with its annotations and regions).
+    func convertedFileExport(of url: URL, baseName: String) -> FileExport {
+        let toFITS = ASDFFileName.matches(url.lastPathComponent)
+        return FileExport(
+            title: toFITS ? "FITS File" : "ASDF File",
+            detail: toFITS ? "This ASDF file's images and cubes as FITS (for DS9, CARTA, astropy, …)."
+                           : "This FITS file as ASDF (for the asdf Python library, JWST and Roman tools).",
+            fileName: baseName,
+            fileExtension: toFITS ? "fits" : "asdf") { output in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            // FITS bytes either way (an ASDF file is converted to FITS here).
+            let fits = try ASDFToFITS.fitsData(contentsOf: url)
+            if toFITS {
+                try fits.write(to: output)
+            } else {
+                try FITSToASDF.write(fits: fits, to: output)
+            }
         }
     }
 

@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 nonisolated struct FITSFileDocument: FileDocument {
     /// The type of files ending in .fits (so copies are saved with that extension).
     static let fitsType = UTType(filenameExtension: "fits") ?? .data
-    static var readableContentTypes: [UTType] { [fitsType] }
+    static var readableContentTypes: [UTType] { [fitsType, ASDFFileName.type] }
 
     var data: Data
 

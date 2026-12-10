@@ -975,7 +975,7 @@ struct ContentView: View {
             .frame(width: 0, height: 0)
             .fileExporter(isPresented: $showSNRExporter,
                           document: snrExportDocument,
-                          contentType: FITSFileDocument.fitsType,
+                          contentType: ASDFFileName.matches(snrExportName) ? ASDFFileName.type : FITSFileDocument.fitsType,
                           defaultFilename: snrExportName) { result in
                 switch result {
                 case .success(let url): openSavedSNRFile(url)

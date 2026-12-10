@@ -13,6 +13,9 @@ struct FITSHeaderDocument: Codable, Hashable, Identifiable {
     var id: UUID
     var fileName: String
     var cards: [FITSHeaderCard]
+    /// An ASDF file's metadata: each row's keyword is a place in the YAML tree
+    /// ("roman/meta/exposure/start_time") and its comment the value's type (see ASDFMetadata).
+    var isASDF = false
 }
 
 /// One header card laid out for a narrow window: keyword and value on the first line,
@@ -72,7 +75,7 @@ struct HeaderWindowView: View {
             Table(rows) {
                 // A narrow window ("iPhone size") only shows the first column of a Table,
                 // so there the keyword, value and comment are stacked in this one column.
-                TableColumn("Keyword") { card in
+                TableColumn(document.isASDF ? "Key" : "Keyword") { card in
                     if horizontalSizeClass == .compact {
                         CompactHeaderRow(card: card)
                     } else {
@@ -80,7 +83,7 @@ struct HeaderWindowView: View {
                             .font(.system(.body, design: .monospaced).weight(.semibold))
                     }
                 }
-                .width(min: 90, ideal: 110)
+                .width(min: 90, ideal: document.isASDF ? 320 : 110)
 
                 TableColumn("Value") { card in
                     Text(card.value)
@@ -89,14 +92,14 @@ struct HeaderWindowView: View {
                 }
                 .width(min: 120, ideal: 240)
 
-                TableColumn("Comment") { card in
+                TableColumn(document.isASDF ? "Type" : "Comment") { card in
                     Text(card.comment)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
             }
-            .searchable(text: $searchText, prompt: "Search keywords, values, comments")
-            .navigationTitle(document.fileName.isEmpty ? "FITS Header" : document.fileName)
+            .searchable(text: $searchText, prompt: document.isASDF ? "Search keys, values" : "Search keywords, values, comments")
+            .navigationTitle(document.fileName.isEmpty ? (document.isASDF ? "ASDF Metadata" : "FITS Header") : document.fileName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showsCloseButton {
@@ -147,7 +150,7 @@ struct HeaderWindowView: View {
 
     private var baseName: String {
         let name = (document.fileName as NSString).deletingPathExtension
-        return (name.isEmpty ? "FITS" : name) + "_header"
+        return (name.isEmpty ? "FITS" : name) + (document.isASDF ? "_metadata" : "_header")
     }
 
     private func writeExportFiles() -> (txt: URL, csv: URL)? {
@@ -164,7 +167,11 @@ struct HeaderWindowView: View {
     }
 
     /// FITS-style cards: "KEYWORD = value / comment", one per line, ending with END.
+    /// ASDF metadata: "key = value", one per line.
     private func textExport() -> String {
+        if document.isASDF {
+            return document.cards.map { "\($0.keyword) = \($0.value)" }.joined(separator: "\n") + "\n"
+        }
         func pad(_ s: String, _ n: Int) -> String {
             s.count >= n ? s : s + String(repeating: " ", count: n - s.count)
         }
@@ -191,7 +198,7 @@ struct HeaderWindowView: View {
     /// Index, Keyword, Value, Comment — every field quoted.
     private func csvExport() -> String {
         func quoted(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["Index,Keyword,Value,Comment"]
+        var lines = [document.isASDF ? "Index,Key,Value,Type" : "Index,Keyword,Value,Comment"]
         for card in document.cards {
             lines.append([String(card.id + 1), quoted(card.keyword), quoted(card.value), quoted(card.comment)]
                 .joined(separator: ","))

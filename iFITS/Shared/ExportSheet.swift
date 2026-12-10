@@ -24,6 +24,18 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     }
 }
 
+/// The open file in another format (FITS ↔ ASDF), offered below the picture formats.
+struct FileExport: Sendable {
+    /// "ASDF File"
+    let title: String
+    let detail: String
+    /// File name without extension.
+    let fileName: String
+    let fileExtension: String
+    /// Writes the file at the given URL (called off the main thread).
+    let write: @Sendable (URL) throws -> Void
+}
+
 /// What to export: a name for the file, and how to draw the picture (white background).
 struct ExportRequest: Identifiable {
     let id = UUID()
@@ -31,6 +43,8 @@ struct ExportRequest: Identifiable {
     let title: String
     /// File name without extension.
     let baseName: String
+    /// The open file in another format, if offered.
+    var file: FileExport? = nil
     /// Draws the picture (on the main thread).
     let render: @MainActor () -> UIImage?
 }
@@ -40,6 +54,8 @@ struct ExportSheet: View {
     var onClose: () -> Void
 
     @State private var format: ExportFormat?
+    /// The file format (request.file) was chosen instead of a picture format.
+    @State private var exportingFile = false
     @State private var image: UIImage?
     @State private var file: URL?
     @State private var failed = false
@@ -49,12 +65,14 @@ struct ExportSheet: View {
         NavigationStack {
             Group {
                 if let format {
-                    exportPage(format)
+                    exportPage(title: format.title, fileName: "\(request.baseName).\(format.fileExtension)")
+                } else if exportingFile, let fileExport = request.file {
+                    exportPage(title: fileExport.title, fileName: "\(fileExport.fileName).\(fileExport.fileExtension)")
                 } else {
                     formatList
                 }
             }
-            .navigationTitle(format == nil ? request.title : "Export")
+            .navigationTitle(format == nil && !exportingFile ? request.title : "Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -64,7 +82,7 @@ struct ExportSheet: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel("Close")
                 }
-                if format != nil {
+                if format != nil || exportingFile {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
                             withAnimation(.snappy) { reset() }
@@ -85,34 +103,44 @@ struct ExportSheet: View {
         List {
             Section {
                 ForEach(ExportFormat.allCases) { f in
-                    Button {
-                        choose(f)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(f.title)
-                                    .foregroundStyle(.primary)
-                                Text(f.detail)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.forward")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    formatRow(title: f.title, detail: f.detail) { choose(f) }
                 }
             } header: {
                 Text("Choose a format.")
                     .textCase(nil)
             }
+            if let fileExport = request.file {
+                Section {
+                    formatRow(title: fileExport.title, detail: fileExport.detail) { chooseFile(fileExport) }
+                } header: {
+                    Text("Or save the file in another format.")
+                        .textCase(nil)
+                }
+            }
         }
     }
 
-    private func exportPage(_ format: ExportFormat) -> some View {
+    private func formatRow(title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func exportPage(title: String, fileName: String) -> some View {
         VStack(spacing: 18) {
             Spacer(minLength: 12)
             if let image {
@@ -123,13 +151,18 @@ struct ExportSheet: View {
                     .frame(maxWidth: 320, maxHeight: 260)
                     .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
             } else if failed {
-                Label("Couldn't make the \(format.title).", systemImage: "exclamationmark.triangle")
+                Label("Couldn't make the \(title).", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
+            } else if exportingFile, file != nil {
+                Image(systemName: "doc.fill")
+                    .font(.system(size: 96))
+                    .foregroundStyle(.secondary)
+                    .frame(height: 200)
             } else {
                 ProgressView()
                     .frame(height: 200)
             }
-            Text(file?.lastPathComponent ?? "\(request.baseName).\(format.fileExtension)")
+            Text(file?.lastPathComponent ?? fileName)
                 .font(.headline)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -178,8 +211,31 @@ struct ExportSheet: View {
         }
     }
 
+    /// Writes the open file in the other format (in the background: big files take a moment).
+    private func chooseFile(_ fileExport: FileExport) {
+        withAnimation(.snappy) { exportingFile = true }
+        failed = false
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Export-\(UUID().uuidString)", isDirectory: true)
+        let url = folder.appendingPathComponent("\(Self.safeName(fileExport.fileName)).\(fileExport.fileExtension)")
+        Task { @MainActor in
+            let made = await Task.detached(priority: .userInitiated) { () -> Bool in
+                do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try fileExport.write(url)
+                    return true
+                } catch {
+                    return false
+                }
+            }.value
+            guard exportingFile else { return }     // went back meanwhile
+            if made { file = url } else { failed = true }
+        }
+    }
+
     private func reset() {
         format = nil
+        exportingFile = false
         image = nil
         file = nil
         failed = false

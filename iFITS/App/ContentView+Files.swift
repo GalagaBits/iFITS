@@ -49,7 +49,8 @@ extension ContentView {
                 do {
                     // Only the small iFITS extensions at the end are rewritten (the whole file used
                     // to be read and written again, which ran out of memory on 1 GB files).
-                    changed = try FITSAnnotationStore.saveInPlace(at: writeURL, drawing: drawing,
+                    // (ASDF files get them in their tree instead; see ASDFAnnotationStore.)
+                    changed = try ASDFAnnotationStore.saveInPlace(at: writeURL, drawing: drawing,
                                                                   regionLines: regionLines)
                 } catch {
                     failure = error
@@ -96,7 +97,8 @@ extension ContentView {
         guard let url = loadedFileURL else { return }
         let drawing = annotations.drawingData()
         let regionLines = DS9Regions.fitsLines(regionStore.regions)
-        let copyName = (fileName as NSString).deletingPathExtension + "_copy.fits"
+        let ext = (fileName as NSString).pathExtension
+        let copyName = (fileName as NSString).deletingPathExtension + "_copy." + (ext.isEmpty ? "fits" : ext)
         DispatchQueue.global(qos: .userInitiated).async {
             let accessing = url.startAccessingSecurityScopedResource()
             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
@@ -112,7 +114,7 @@ extension ContentView {
                 try manager.createDirectory(at: folder, withIntermediateDirectories: true)
                 let copy = folder.appendingPathComponent(copyName)
                 try manager.copyItem(at: url, to: copy)
-                _ = try FITSAnnotationStore.saveInPlace(at: copy, drawing: drawing, regionLines: regionLines)
+                _ = try ASDFAnnotationStore.saveInPlace(at: copy, drawing: drawing, regionLines: regionLines)
                 DispatchQueue.main.async {
                     copyFileURL = copy
                     showCopyExporter = true
@@ -157,7 +159,8 @@ extension ContentView {
                 var scanned: [FITSHDUInfo] = []
                 NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinatorError) { readURL in
                     do {
-                        let data = try Data(contentsOf: readURL, options: .mappedIfSafe)
+                        // ASDF files are read as FITS (converted once; see ASDFToFITS).
+                        let data = try ASDFToFITS.fitsData(contentsOf: readURL)
                         scanned = FITSHDUList.scan(data)
                     } catch {
                         readError = error
@@ -344,13 +347,16 @@ extension ContentView {
 
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                // Memory-mapped when possible: cube planes are read only when shown.
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                // Memory-mapped when possible: cube planes are read only when shown. ASDF files are
+                // read as FITS (converted once; see ASDFToFITS).
+                let data = try ASDFToFITS.fitsData(contentsOf: url)
                 // Annotations and regions saved by iFITS (APPLE_PENCIL_ANNOTATIONS and
                 // DS9_REGIONS extensions), if any.
                 let savedAnnotations = FITSAnnotationStore.readDrawingData(from: data)
                 let savedRegions = FITSAnnotationStore.readRegionText(from: data)
                 let result = try FITSDecoder.loadFITS(with: data, hdu: hdu)
+                // An ASDF file's metadata (its YAML tree) for the header window, in place of a FITS header.
+                let asdfMetadata = ASDFMetadata.rows(contentsOf: url)
                 // Every HDU of the file (for the SNR page's noise menu), the shown HDU read straight
                 // from the file (SNR reads every channel), and the SNR extension of an "_SNR_" file.
                 let hdus = FITSHDUList.scan(data)
@@ -413,7 +419,7 @@ extension ContentView {
                     self.loadedFileURL = url
                     self.inspectedPixel = nil
                     self.headerDict = result.headerDict
-                    self.headerCards = result.headerCards
+                    self.headerCards = asdfMetadata ?? result.headerCards
                     self.fileName = url.lastPathComponent
                     let newWCS = WCS(header: result.headerDict)
                     self.wcs = newWCS

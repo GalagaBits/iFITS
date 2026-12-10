@@ -42,7 +42,7 @@ extension ContentView {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                let data = try ASDFToFITS.fitsData(contentsOf: url)
                 let images = FITSHDUList.scan(data).filter(\.isImage)
                 // Only one image: copy it now, while the file is open.
                 let single = images.count == 1 ? ExternalNoise(fileName: name, hdu: images[0], data: data) : nil
@@ -68,7 +68,7 @@ extension ContentView {
         DispatchQueue.global(qos: .userInitiated).async {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let noise = (try? Data(contentsOf: url, options: .mappedIfSafe))
+            let noise = (try? ASDFToFITS.fitsData(contentsOf: url))
                 .flatMap { ExternalNoise(fileName: name, hdu: hdu, data: $0) }
             DispatchQueue.main.async { useNoiseFile(noise) }
         }
@@ -135,6 +135,9 @@ extension ContentView {
         // The image this result is for (another file may be opened while it's calculating).
         let token = loadToken
         let outputName = SNRCalculator.fileName(base: (fileName as NSString).deletingPathExtension, cutoff: cutoff)
+        // An ASDF image's result is saved as ASDF.
+        let asASDF = ASDFFileName.matches(fileName)
+        let outputExtension = asASDF ? ".asdf" : ".fits"
         let model = snr
         model.isCalculating = true
         model.progress = 0
@@ -146,6 +149,7 @@ extension ContentView {
                                              sourceHDU: signalHDU.index, appendix: appendix) { fraction in
                 DispatchQueue.main.async { model.progress = fraction }
             }
+            let fileData = asASDF ? output.flatMap { try? FITSToASDF.data(fromFITS: $0.file) } : output?.file
             DispatchQueue.main.async {
                 model.isCalculating = false
                 // Another file was opened meanwhile: this result belongs to the old one.
@@ -154,16 +158,16 @@ extension ContentView {
                     model.message = "Another image was opened while calculating, so that SNR result was discarded."
                     return
                 }
-                guard let output else {
+                guard let output, let fileData else {
                     model.message = "Couldn't read the image data to calculate SNR."
                     return
                 }
                 let percent = output.total > 0 ? 100 * Double(output.kept) / Double(output.total) : 0
-                model.message = String(format: "%ld of %ld pixels (%.1f%%) have SNR ≥ %@. Choose where to save %@.fits.",
+                model.message = String(format: "%ld of %ld pixels (%.1f%%) have SNR ≥ %@. Choose where to save %@%@.",
                                        output.kept, output.total, percent,
-                                       SNRCalculator.cutoffText(cutoff), outputName)
-                snrExportName = outputName + ".fits"
-                snrExportDocument = FITSFileDocument(data: output.file)
+                                       SNRCalculator.cutoffText(cutoff), outputName, outputExtension)
+                snrExportName = outputName + outputExtension
+                snrExportDocument = FITSFileDocument(data: fileData)
                 showSNRExporter = true
             }
         }

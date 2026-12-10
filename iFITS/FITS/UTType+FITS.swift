@@ -32,9 +32,9 @@ extension UTType {
     }()
 }
 
-/// FITS file names.
+/// FITS file names (and ASDF, which iFITS opens too).
 nonisolated enum FITSFileName {
-    static let extensions = ["fits", "fit", "fts"]
+    static let extensions = ["fits", "fit", "fts", "asdf"]
 
     /// "ngc2403.fits", "image.FIT", …
     static func matches(_ name: String) -> Bool {

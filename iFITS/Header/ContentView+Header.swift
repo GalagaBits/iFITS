@@ -12,7 +12,8 @@ extension ContentView {
     /// Opens the header in its own window, or as a sheet where that isn't possible (see `opensExtraWindows`).
     func showHeader() {
         guard !headerCards.isEmpty else { return }
-        let document = FITSHeaderDocument(id: UUID(), fileName: fileName, cards: headerCards)
+        let document = FITSHeaderDocument(id: UUID(), fileName: fileName, cards: headerCards,
+                                          isASDF: ASDFFileName.matches(fileName))
         if opensExtraWindows {
             openWindow(id: "fits-header", value: document)
         } else {

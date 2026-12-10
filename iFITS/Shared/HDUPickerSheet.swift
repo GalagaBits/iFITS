@@ -139,10 +139,16 @@ struct HDUPickerSheet: View {
     }
 
     /// SCI when there is one (e.g. JWST), else the first image; for noise, ERR or the first that fits.
+    /// In an ASDF file: the array named "data" (e.g. roman/data), or "err" for noise.
     private var defaultSelection: Int? {
         let usable = request.hdus.filter(isUsable)
         let preferred = request.purpose == .open ? "SCI" : "ERR"
-        return (usable.first { $0.name.uppercased() == preferred } ?? usable.first)?.index
+        let preferredArray = request.purpose == .open ? "data" : "err"
+        func isPreferred(_ hdu: FITSHDUInfo) -> Bool {
+            if let path = hdu.asdfPath { return path.split(separator: "/").last == Substring(preferredArray) }
+            return hdu.name.uppercased() == preferred
+        }
+        return (usable.first(where: isPreferred) ?? usable.first)?.index
     }
 
     // MARK: File information (like CARTA's file browser)
@@ -161,12 +167,15 @@ struct HDUPickerSheet: View {
         func number(_ key: String) -> Double? { FITSHDUList.number(k[key]) }
         func g(_ v: Double) -> String { String(format: "%.6g", v) }
 
-        var items: [Item] = [
-            Item(label: "Name", value: request.fileName),
-            Item(label: "HDU", value: "\(hdu.index)"),
-            Item(label: "Extension name", value: hdu.extname.isEmpty ? "—" : hdu.extname),
-            Item(label: "Data type", value: hdu.dataTypeText)
-        ]
+        var items = [Item(label: "Name", value: request.fileName)]
+        if let path = hdu.asdfPath {
+            // ASDF files have arrays in a tree, not HDUs.
+            items.append(Item(label: "Array", value: path))
+        } else {
+            items.append(Item(label: "HDU", value: "\(hdu.index)"))
+            items.append(Item(label: "Extension name", value: hdu.extname.isEmpty ? "—" : hdu.extname))
+        }
+        items.append(Item(label: "Data type", value: hdu.dataTypeText))
         let axisNames = hdu.axes.indices.map { i -> String in
             let ctype = text("CTYPE\(i + 1)") ?? ""
             return ctype.split(separator: "-").first.map(String.init) ?? ""

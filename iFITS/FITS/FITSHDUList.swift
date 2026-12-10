@@ -55,8 +55,12 @@ nonisolated struct FITSHDUInfo: Identifiable, Hashable, Sendable {
         return index == 0 ? "PRIMARY" : "HDU \(index)"
     }
 
-    /// "1: SCI", like CARTA's HDU menu.
-    var label: String { "\(index): \(name)" }
+    /// "1: SCI", like CARTA's HDU menu. An array from an ASDF file (which has no HDUs) is just its
+    /// place in the tree: "roman/data".
+    var label: String { asdfPath ?? "\(index): \(name)" }
+
+    /// For an array from an ASDF file: its place in the tree (see ASDFToFITS).
+    var asdfPath: String? { keys["ASDFPATH"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// "45 × 47 × 1213"
     var shapeText: String { axes.map(String.init).joined(separator: " × ") }
