@@ -7,17 +7,27 @@
 
 import Foundation
 
+/// Reads FITS files and decodes one image HDU into display-ready pixels.
+///
+/// A namespace for static helpers: it has no state and is never instantiated. Call
+/// ``loadFITS(with:hdu:)`` directly.
 class FITSDecoder {
 
-    // Result structure to hold parsed FITS data
+    /// One decoded image HDU: its first plane's pixels plus the header information needed to show
+    /// it, list its header cards, and read the cube's other planes later.
     struct Result {
         /// The first plane's pixels in physical units (BSCALE, BZERO, BLANK applied), rows flipped
-        /// for display (FITS row 1 at the bottom), ready to show.
+        /// for display (FITS row 1 at the bottom), ready to show. Holds `width × height` values.
         var floats: [Float]
+        /// `NAXIS1`: pixels per row.
         var width: Int
+        /// `NAXIS2`: number of rows.
         var height: Int
+        /// `BSCALE`, the physical scale factor (1 when missing).
         var bscale: Double
+        /// `BZERO`, the physical offset (0 when missing).
         var bzero: Double
+        /// Every value card of the HDU: keyword → value (strings without their quotes).
         var headerDict: [String: String]
         /// Every header card of the loaded HDU, in order (for the header window).
         var headerCards: [FITSHeaderCard] = []
@@ -32,6 +42,27 @@ class FITSDecoder {
 
     /// Loads HDU number `hdu` (0 = primary), or the first image HDU when `hdu` is nil.
     /// Only the first plane is decoded; cubes read their other planes later.
+    ///
+    /// Walks the file one HDU at a time: reads 2880-byte header blocks up to the END card, parses
+    /// the cards, works out the data size (`|BITPIX|/8 × GCOUNT × (PCOUNT + NAXIS1 × NAXIS2 × …)`)
+    /// and either decodes the HDU or skips its padded data to reach the next one. An HDU is an
+    /// image when it's the primary HDU or an `IMAGE` extension with `NAXIS ≥ 2`, a nonzero width
+    /// and height, and a nonzero BITPIX.
+    ///
+    /// - Parameters:
+    ///   - data: The entire FITS file. Offsets are used as indices, so `data.startIndex` must be 0
+    ///     (pass `Data(slice)` rather than a slice of a larger `Data`).
+    ///   - target: The HDU to load (0 = primary), or `nil` for the first image HDU in the file.
+    /// - Returns: The decoded HDU: first-plane pixels in physical units, flipped for display,
+    ///   with its header, data offset, BITPIX and axis lengths.
+    /// - Throws: An `NSError` in the `"FITS"` domain:
+    ///   - `-1`: no `target` was given and the file has no 2-D image HDU.
+    ///   - `-2`: the image data runs past the end of the file.
+    ///   - `-3`: reading didn't advance through the file (corrupt file).
+    ///   - `-5`: `NAXIS = n` but some `NAXISi` is missing or not a number.
+    ///   - `-6`: the header isn't valid ASCII.
+    ///   - `-7`: HDU `target` exists but isn't an image.
+    ///   - `-8`: the file has no HDU `target`.
     static func loadFITS(with data: Data, hdu target: Int? = nil) throws -> Result {
         var offset = 0
         var finalResult: Result?
@@ -159,6 +190,14 @@ class FITSDecoder {
 
     /// Whether the 2880-byte header block [start, end) has an END card: a card (every 80 bytes)
     /// that is "END" followed by spaces.
+    ///
+    /// Compares raw bytes without building a `String`, so it stays fast on very long headers.
+    ///
+    /// - Parameters:
+    ///   - data: The file's bytes, with `data.startIndex` equal to 0.
+    ///   - start: Byte offset of the block's first card.
+    ///   - end: Byte offset just past the block (exclusive).
+    /// - Returns: `true` if a card in the block is a valid END card, otherwise `false`.
     static func blockHasEndCard(_ data: Data, from start: Int, to end: Int) -> Bool {
         var card = start
         while card + 80 <= end {
