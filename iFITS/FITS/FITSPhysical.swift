@@ -9,27 +9,10 @@ import Foundation
 
 /// FITS physical values: value = BZERO + BSCALE × stored, and BLANK → NaN for integer images.
 nonisolated enum FITSPhysical {
-    /// Reverses the row order, so the image displays with FITS row 1 at the bottom (as in CARTA).
-    /// Display row r (0 = top) then holds FITS row (height − r).
-    static func flipRows(_ pixels: [Float], width: Int, height: Int) -> [Float] {
-        guard width > 0, height > 1, pixels.count >= width * height else { return pixels }
-        var out = [Float](repeating: .nan, count: pixels.count)
-        pixels.withUnsafeBufferPointer { src in
-            out.withUnsafeMutableBufferPointer { dst in
-                for r in 0..<height {
-                    let s = (height - 1 - r) * width
-                    let d = r * width
-                    for c in 0..<width { dst[d + c] = src[s + c] }
-                }
-            }
-        }
-        return out
-    }
-
     /// Reads one image plane straight from the file's bytes into display pixels, in one pass:
     /// big-endian FITS values → Float, physical values (BZERO + BSCALE × value, BLANK → NaN) and
-    /// rows flipped (FITS row 1 at the bottom). Same result as `flipRows(apply(decoded))`, but it
-    /// makes one array instead of three and uses every CPU core, in a few big chunks of rows.
+    /// rows flipped (FITS row 1 at the bottom, as in CARTA). It makes one array and uses every CPU
+    /// core, in a few big chunks of rows.
     ///
     /// `bytes` points at the plane's first value; it must hold width × height × |BITPIX|/8 bytes.
     static func displayPixels(from bytes: UnsafeRawPointer, bitpix: Int, width: Int, height: Int,
@@ -56,28 +39,6 @@ nonisolated enum FITSPhysical {
             count = n
         }
     }
-
-    static func apply(_ raw: [Float], bscale: Double, bzero: Double, header: [String: String]) -> [Float] {
-        let bitpix = Int(header["BITPIX"]?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
-        let blank: Float? = bitpix > 0
-            ? header["BLANK"].flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.map { Float($0) }
-            : nil
-        guard bscale != 1 || bzero != 0 || blank != nil else { return raw }
-
-        let s = Float(bscale), z = Float(bzero)
-        var out = raw
-        out.withUnsafeMutableBufferPointer { buf in
-            for i in 0..<buf.count {
-                let r = buf[i]
-                if let blank, r == blank {
-                    buf[i] = .nan
-                } else {
-                    buf[i] = z + s * r
-                }
-            }
-        }
-        return out
-    }
 }
 
 /// Where `displayPixels` writes (shared by the parallel chunks; each writes only its own rows).
@@ -96,7 +57,7 @@ nonisolated private struct PlaneJob: @unchecked Sendable {
     let scaled: Bool
     let blank: Float?
 
-    /// Display row `row` (0 = top) holds FITS row height − row, as in flipRows.
+    /// Display row `row` (0 = top) holds FITS row height − row.
     func decodeRow(_ row: Int, into out: UnsafeMutablePointer<Float>) {
         let dst = out.advanced(by: row * width)
         let first = (height - 1 - row) * width          // first value of the FITS row, in the file
@@ -128,7 +89,7 @@ nonisolated private struct PlaneJob: @unchecked Sendable {
         default:
             for c in 0..<w { dst[c] = 0 }
         }
-        // Physical values, while the row is still in the CPU's cache (same maths as apply).
+        // Physical values, while the row is still in the CPU's cache.
         if let blank {
             for c in 0..<w {
                 let r = dst[c]
