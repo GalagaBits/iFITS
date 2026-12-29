@@ -17,6 +17,10 @@
 			</array>
 		</dict>
 	</array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+       <array>
+           <string>galasity.iFITS.catalogDownload.*</string>
+       </array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UTImportedTypeDeclarations</key>

@@ -13,6 +13,8 @@ import Foundation
 import SQLite3        // Apple's built-in copy of SQLite
 import Observation    // @Observable: views update when the store's properties change
 
+import BackgroundTasks
+
 /// One row of the fitsfiles table.
 nonisolated struct CatalogEntry: Identifiable, Hashable, Sendable {
     let id: Int64                                         // the row's number in the table
@@ -48,6 +50,10 @@ final class CatalogStore {
     
     /// The progress of each download that's running (by id). No entry = not downloading.
     private(set) var downloadProgress: [Int64: Progress] = [:]
+    
+    private var urlTasks: [Int64: URLSessionTask] = [:]
+    
+    
     /// Download links of the entries you looked at, newest first. Saved between launches.
     private(set) var recents = UserDefaults.standard.stringArray(forKey: "catalogRecents") ?? []
     /// A problem to show in an alert (nil when there's none).
@@ -106,17 +112,22 @@ final class CatalogStore {
     @discardableResult
     func download(_ entry: CatalogEntry) async -> URL? {
         if let file = localFile(for: entry) { return file }
-        
         guard let url = entry.url else { return nil }
-        
+
         let progress = Progress(totalUnitCount: 1)
-        
         downloadProgress[entry.id] = progress
-        
-        defer { downloadProgress[entry.id] = nil }
+        defer { downloadProgress[entry.id] = nil; urlTasks[entry.id] = nil }   // also forget the download
+        keepRunningInBackground(entry, progress: progress)                     // ask iOS to keep us running
+
+        // When the download starts, make its progress count toward ours, and remember the download.
+        let watcher = DownloadWatcher { task in
+            progress.addChild(task.progress, withPendingUnitCount: 1)
+            Task { @MainActor in self.urlTasks[entry.id] = task }
+        }
         do {
             // URLSession saves the download to a temporary file; we move it to our folder.
-            let (temporary, response) = try await URLSession.shared.download(from: url)
+            // `delegate: watcher` lets the watcher see the download when it starts.
+            let (temporary, response) = try await URLSession.shared.download(from: url, delegate: watcher)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             try FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
             let file = downloadsFolder.appending(path: entry.fileName)
@@ -124,8 +135,54 @@ final class CatalogStore {
             filesChanged += 1
             return file
         } catch {
+            print("⚠️ Download failed: \(error)")
+            if (error as? URLError)?.code == .cancelled { return nil }        // tapped stop: no alert
             errorMessage = "Couldn't download \(entry.target): \(error.localizedDescription)"
             return nil
+        }
+    }
+
+    /// Asks iOS to keep the app running until this download is done, and to show
+    /// its progress and MB on the Lock Screen and in the Dynamic Island.
+    private func keepRunningInBackground(_ entry: CatalogEntry, progress: Progress) {
+        // A unique name for this task. It must start with the name in Info.plist.
+        let name = "galasity.iFITS.catalogDownload.\(UUID().uuidString)"
+
+        // What to do once iOS starts the task:
+        _ = BGTaskScheduler.shared.register(forTaskWithIdentifier: name, using: .main) { task in
+            guard let task = task as? BGContinuedProcessingTask else { return }
+            task.progress.totalUnitCount = 1
+            task.progress.addChild(progress, withPendingUnitCount: 1)  // the card's ring follows ours
+            task.expirationHandler = {                                 // stop button cancels the download
+                print("⚠️ iOS stopped the background task")
+                progress.cancel()
+            }
+
+            // Once a second until the download is over:
+            Task {
+                while self.downloadProgress[entry.id] != nil {
+                    // Show the MB, e.g. "4.2 MB of 244.3 MB".
+                    if let download = self.urlTasks[entry.id], download.countOfBytesExpectedToReceive > 0 {
+                        let done = download.countOfBytesReceived.formatted(.byteCount(style: .file))
+                        let total = download.countOfBytesExpectedToReceive.formatted(.byteCount(style: .file))
+                        task.updateTitle(task.title, subtitle: "\(done) of \(total)")
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                // Tell iOS we're done. It worked if the file now exists.
+                task.setTaskCompleted(success: self.localFile(for: entry) != nil)
+            }
+        }
+
+        // Ask iOS to start the task now. The title and subtitle appear on the card.
+        let request = BGContinuedProcessingTaskRequest(identifier: name,
+                                                       title: "Downloading \(entry.target)",
+                                                       subtitle: entry.fileName)
+        // `submit` works on iOS 26 (the newer `submitTaskRequest` needs iOS 27).
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            print("Background download didn't start: \(error)")
         }
     }
 
