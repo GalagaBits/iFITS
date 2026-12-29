@@ -10,7 +10,7 @@ def make_catalog_rows():
     """Reads every row from the fitsfiles table."""
 
     connection = sqlite3.connect(CATALOG)
-    rows = connection.execute("SELECT target, download_link FROM fitsfiles").fetchall()
+    rows = connection.execute("").fetchall()   # ✏️ Practice 1: your SQL goes in the quotes
     connection.close()
 
     return rows
@@ -30,9 +30,10 @@ def catalog_rows():
     """Reads (target, download_link) for every row of the fitsfiles table."""
     connection = sqlite3.connect(CATALOG)    # open the database file
     rows = connection.execute(
-        "SELECT target, download_link FROM fitsfiles"
+        ""   # ✏️ Practice 1: your SQL goes in the quotes
     ).fetchall()                             # run the SQL, get every row as a list
     connection.close()
+    assert rows, "No rows came back. Write the SELECT in catalog_rows (Practice 1)."
     return rows
 
 

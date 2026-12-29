@@ -14,9 +14,9 @@ connection = sqlite3.connect(CATALOG)
 # the column's name is the second value, row[1].)
 columns = [row[1] for row in connection.execute("PRAGMA table_info(fitsfiles)")]
 if "size_bytes" not in columns:
-    connection.execute("ALTER TABLE fitsfiles ADD COLUMN size_bytes INTEGER")
+    connection.execute("")   # ✏️ Practice 3a: add the size_bytes column
 
-for row_id, link in connection.execute("SELECT id, download_link FROM fitsfiles").fetchall():
+for row_id, link in connection.execute("").fetchall():   # ✏️ Practice 3b: get each row's id and link
     # Ask for just the first byte. The server's answer still says how big the whole file is.
     request = urllib.request.Request(link, headers={"Range": "bytes=0-0"})
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -31,7 +31,7 @@ for row_id, link in connection.execute("SELECT id, download_link FROM fitsfiles"
 
     # The ? marks are filled in with (size, row_id), in order. This is the safe way to put
     # values into SQL.
-    connection.execute("UPDATE fitsfiles SET size_bytes = ? WHERE id = ?", (size, row_id))
+    connection.execute("", (size, row_id))   # ✏️ Practice 3c: save size into this row (use two ? marks)
     print(f"{size / 1_000_000:8.1f} MB  {link}")
 
 connection.commit()     # save the changes to the file
