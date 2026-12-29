@@ -245,10 +245,9 @@ struct CatalogDetail: View {
         if let file = store.localFile(for: entry) {
             Button("Open", systemImage: "scope") { onOpen(file) }
                 .buttonStyle(.borderedProminent)
-        } else if store.downloading.contains(entry.id) {
-            ProgressView()
-                .padding(10)
-                .background(.regularMaterial, in: Capsule())
+        } else if let progress = store.downloadProgress[entry.id] {
+            ProgressView(progress)                    // updates by itself as the download goes
+                .progressViewStyle(RingProgressStyle())
         } else {
             Menu {
                 Button("Save to a Folder…", systemImage: "folder") {
@@ -367,5 +366,17 @@ struct CatalogThumbnail: View {
                     .frame(maxWidth: 110)
                     .padding(18)
             }
+    }
+}
+
+/// Draws a ProgressView as a ring that fills clockwise from the top.
+struct RingProgressStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Circle()
+            .trim(from: 0, to: configuration.fractionCompleted ?? 0)   // 0.0 to 1.0 of the circle
+            .stroke(.tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .rotationEffect(.degrees(-90))                             // start at 12 o'clock
+            .background(Circle().stroke(.secondary.opacity(0.3), lineWidth: 4))  // faint track
+            .frame(width: 28, height: 28)
     }
 }

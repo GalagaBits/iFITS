@@ -45,8 +45,9 @@ nonisolated enum CatalogCollection: String, CaseIterable, Identifiable, Sendable
 final class CatalogStore {
     /// Every catalog entry, newest first.
     private(set) var entries: [CatalogEntry] = []
-    /// Entries whose FITS file is downloading right now (by id).
-    private(set) var downloading: Set<Int64> = []
+    
+    /// The progress of each download that's running (by id). No entry = not downloading.
+    private(set) var downloadProgress: [Int64: Progress] = [:]
     /// Download links of the entries you looked at, newest first. Saved between launches.
     private(set) var recents = UserDefaults.standard.stringArray(forKey: "catalogRecents") ?? []
     /// A problem to show in an alert (nil when there's none).
@@ -105,10 +106,14 @@ final class CatalogStore {
     @discardableResult
     func download(_ entry: CatalogEntry) async -> URL? {
         if let file = localFile(for: entry) { return file }
+        
         guard let url = entry.url else { return nil }
-
-        downloading.insert(entry.id)                 // shows a spinner on this entry
-        defer { downloading.remove(entry.id) }
+        
+        let progress = Progress(totalUnitCount: 1)
+        
+        downloadProgress[entry.id] = progress
+        
+        defer { downloadProgress[entry.id] = nil }
         do {
             // URLSession saves the download to a temporary file; we move it to our folder.
             let (temporary, response) = try await URLSession.shared.download(from: url)
@@ -168,3 +173,16 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
     }
     return entries
 }
+
+// Progress circle bar
+
+/// URLSession calls `didCreateTask` when it starts a download. We use that to reach the
+/// download's built-in `Progress` object.
+
+nonisolated final class DownloadWatcher: NSObject, URLSessionTaskDelegate {
+    let onStart: @Sendable (URLSessionTask) -> Void
+    init(onStart: @escaping @Sendable (URLSessionTask) -> Void) { self.onStart = onStart }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { onStart(task) }
+}
+
