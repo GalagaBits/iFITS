@@ -21,8 +21,14 @@ nonisolated struct CatalogEntry: Identifiable, Hashable, Sendable {
     let target, telescope, kind, archive, link: String    // link = the download_link column
     /// The hand-picked collection it's in ("JWST" or "Hubble"), or nil.
     var collection: String? = nil
+    /// The file's size in bytes (the size_bytes column), or nil if it isn't known.
+    var size: Int64? = nil
+    /// The preview image's file name in Catalog/Previews (the preview column), or nil if it has none.
+    var preview: String? = nil
 
     var isCube: Bool { kind == "cube" }
+    /// The size as text, e.g. "125.3 MB" ("" if it isn't known).
+    var sizeText: String { size?.formatted(.byteCount(style: .file)) ?? "" }
     var kindName: String { isCube ? "3D cube" : "Image" }
 
     /// The download link as a URL. iOS only downloads https links, so http becomes https.
@@ -189,6 +195,15 @@ final class CatalogStore {
     /// Call after a downloaded file was moved to another folder ("Save to a Folder…").
     func fileMoved() { filesChanged += 1 }
 
+    /// The entries whose FITS file is downloaded (the Downloads tab).
+    var downloadedEntries: [CatalogEntry] { entries.filter { localFile(for: $0) != nil } }
+
+    /// Deletes an entry's downloaded file from the app (it stays in the catalog).
+    func remove(_ entry: CatalogEntry) {
+        if let file = localFile(for: entry) { try? FileManager.default.removeItem(at: file) }
+        filesChanged += 1                    // views re-check which files are downloaded
+    }
+
     /// Whether a file exists. (`path(percentEncoded: false)` keeps spaces as spaces, as in
     /// "Application Support".)
     private func exists(_ url: URL) -> Bool {
@@ -210,7 +225,7 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
     }
 
     // rowid is the row number SQLite gives every row (newest = highest).
-    let sql = "SELECT rowid, target, telescope, kind, archive, download_link, collection FROM fitsfiles ORDER BY rowid DESC"
+    let sql = "SELECT rowid, target, telescope, kind, archive, download_link, collection, size_bytes, preview FROM fitsfiles ORDER BY rowid DESC"
     guard sqlite3_open_v2(url.path(percentEncoded: false), &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
           sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
         throw CocoaError(.fileReadCorruptFile)
@@ -225,8 +240,12 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
     while sqlite3_step(statement) == SQLITE_ROW {      // one loop per row
         // collection is NULL for files that aren't in a hand-picked collection.
         let collection = sqlite3_column_type(statement, 6) == SQLITE_NULL ? nil : text(6)
+        // size_bytes is NULL when the size isn't known.
+        let size = sqlite3_column_type(statement, 7) == SQLITE_NULL ? nil : sqlite3_column_int64(statement, 7)
+        let preview = sqlite3_column_type(statement, 8) == SQLITE_NULL ? nil : text(8)
         entries.append(CatalogEntry(id: sqlite3_column_int64(statement, 0), target: text(1), telescope: text(2),
-                                    kind: text(3), archive: text(4), link: text(5), collection: collection))
+                                    kind: text(3), archive: text(4), link: text(5), collection: collection,
+                                    size: size, preview: preview))
     }
     return entries
 }

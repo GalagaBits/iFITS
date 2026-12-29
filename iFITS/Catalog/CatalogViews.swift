@@ -8,6 +8,7 @@
 //  - CatalogHome: the JWST and Hubble collections, Recents in a sideways row, then every file.
 //  - CollectionSheet: a collection's hand-picked files, in a sheet.
 //  - CatalogList / CatalogSearch: the Images, Cubes and Search tabs.
+//  - CatalogDownloads: the Downloads tab (swipe or Select to remove downloaded files).
 //  - CatalogDetail: one file, with Get / Open, Save to a Folder…, share, and its details.
 //  - CatalogCard / CollectionCard / CatalogRow / CatalogThumbnail: the small pieces they share.
 //
@@ -31,6 +32,9 @@ struct CatalogScreen: View {
             }
             Tab("Cubes", systemImage: "cube") {
                 tabStack { CatalogList(entries: store.entries.filter(\.isCube)).navigationTitle("Cubes") }
+            }
+            Tab("Downloads", systemImage: "arrow.down.circle") {
+                tabStack { CatalogDownloads(store: store) }
             }
             Tab(role: .search) {
                 tabStack { CatalogSearch(store: store) }
@@ -180,6 +184,46 @@ struct CatalogList: View {
     }
 }
 
+/// The downloaded files. Swipe a row left to remove it, or tap Select to remove several.
+struct CatalogDownloads: View {
+    let store: CatalogStore
+    /// The ids of the rows you've ticked while selecting.
+    @State private var selection = Set<Int64>()
+    /// Whether the list shows its tick circles (.active) or not (.inactive).
+    @State private var editMode = EditMode.inactive
+
+    var body: some View {
+        List(store.downloadedEntries, selection: $selection) { entry in
+            NavigationLink(value: entry) { CatalogRow(entry: entry) }
+                .swipeActions {
+                    Button("Remove", systemImage: "trash", role: .destructive) { store.remove(entry) }
+                }
+        }
+        .environment(\.editMode, $editMode)      // the list follows our editMode
+        .overlay {
+            if store.downloadedEntries.isEmpty {
+                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle")
+            }
+        }
+        .navigationTitle("Downloads")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if editMode.isEditing {
+                    Button("Remove", systemImage: "trash", role: .destructive) {
+                        store.downloadedEntries.filter { selection.contains($0.id) }.forEach(store.remove)
+                        editMode = .inactive
+                    }
+                    .disabled(selection.isEmpty)
+                }
+                Button(editMode.isEditing ? "Done" : "Select") {
+                    editMode = editMode.isEditing ? .inactive : .active
+                    selection = []
+                }
+            }
+        }
+    }
+}
+
 /// Search by object, telescope or archive.
 struct CatalogSearch: View {
     let store: CatalogStore
@@ -274,6 +318,7 @@ struct CatalogDetail: View {
             LabeledContent("Type", value: entry.kindName)
             LabeledContent("Telescope", value: entry.telescope)
             LabeledContent("Archive", value: entry.archive)
+            if entry.size != nil { LabeledContent("Size", value: entry.sizeText) }
         }
     }
 }
@@ -312,11 +357,13 @@ struct CollectionCard: View {
                 .fill(LinearGradient(colors: [collection == .jwst ? .orange : .blue, .black],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay {
-                    Image(systemName: collection == .jwst ? "hexagon.fill" : "scope")
-                        .font(.system(size: 34))
-                        .foregroundStyle(.white.opacity(0.9))
+                    // Fills the square and stays centered; clipShape trims the sides that stick out.
+                    Image(uiImage: UIImage(named: collection == .jwst ? "collection_jwst.jpg" : "collection_hubble.jpg") ?? UIImage())
+                        .resizable()
+                        .scaledToFill()
                 }
                 .frame(width: 88, height: 88)
+                .clipShape(.rect(cornerRadius: 16, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(collection.title).font(.headline)
                 Text(collection.subtitle).foregroundStyle(.secondary).lineLimit(2)
@@ -341,7 +388,7 @@ struct CatalogRow: View {
                 .frame(width: 56, height: 56)
             VStack(alignment: .leading) {
                 Text(entry.target).font(.headline)
-                Text("\(entry.kindName), \(entry.telescope)")
+                Text([entry.kindName, entry.telescope, entry.sizeText].filter { !$0.isEmpty }.joined(separator: ", "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -349,7 +396,7 @@ struct CatalogRow: View {
     }
 }
 
-/// A stand-in preview until the catalog has real preview images: a dark tile with a symbol
+/// The entry's preview image (from Catalog/Previews). Without one, a dark tile with a symbol
 /// (sparkles for an image, a cube for a 3D cube).
 struct CatalogThumbnail: View {
     let entry: CatalogEntry
@@ -359,13 +406,21 @@ struct CatalogThumbnail: View {
             .fill(LinearGradient(colors: [entry.isCube ? .orange : .indigo, .black],
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
-                Image(systemName: entry.isCube ? "cube.transparent" : "sparkles")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(maxWidth: 110)
-                    .padding(18)
+                // UIImage(named:) finds the file in the app and keeps it in memory for reuse.
+                if let name = entry.preview, let image = UIImage(named: name) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: entry.isCube ? "cube.transparent" : "sparkles")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(maxWidth: 110)
+                        .padding(18)
+                }
             }
+            .clipShape(.rect(cornerRadius: 16, style: .continuous))
     }
 }
 
