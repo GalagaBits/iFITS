@@ -10,30 +10,19 @@ def make_catalog_rows():
     """Reads every row from the fitsfiles table."""
 
     connection = sqlite3.connect(CATALOG)
-    rows = connection.execute("").fetchall()   # ✏️ Practice 1: your SQL goes in the quotes
+    rows = connection.execute("SELECT * FROM fitsfiles").fetchall()
     connection.close()
 
     return rows
-
-
-import sqlite3
-import urllib.request
-from pathlib import Path
-
-import pytest
-
-# The catalog database inside the app.
-CATALOG = Path(__file__).parent.parent / "iFITS" / "Catalog" / "catalog.sqlite"
 
 
 def catalog_rows():
     """Reads (target, download_link) for every row of the fitsfiles table."""
     connection = sqlite3.connect(CATALOG)    # open the database file
     rows = connection.execute(
-        ""   # ✏️ Practice 1: your SQL goes in the quotes
+        "SELECT target, download_link FROM fitsfiles"
     ).fetchall()                             # run the SQL, get every row as a list
     connection.close()
-    assert rows, "No rows came back. Write the SELECT in catalog_rows (Practice 1)."
     return rows
 
 

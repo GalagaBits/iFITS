@@ -225,9 +225,7 @@ func readCatalog(at url: URL) throws -> [CatalogEntry] {
     }
 
     // rowid is the row number SQLite gives every row (newest = highest).
-    // ✏️ Practice 2: your SQL goes in the quotes. Until it's written, the catalog shows
-    // "Couldn't read the catalog."
-    let sql = ""
+    let sql = "SELECT rowid, target, telescope, kind, archive, download_link, collection, size_bytes, preview FROM fitsfiles ORDER BY rowid DESC"
     guard sqlite3_open_v2(url.path(percentEncoded: false), &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
           sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
         throw CocoaError(.fileReadCorruptFile)
